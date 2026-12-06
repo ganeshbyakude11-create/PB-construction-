@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#173b72"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>Contractor Employee Attendance & Salary</title>
+<style>
+:root{font-family:system-ui,"Noto Sans Kannada",sans-serif;color:#172033;background:#f3f6fb}
+*{box-sizing:border-box}body{margin:0}header{background:#173b72;color:white;padding:18px 16px}
+h1{font-size:21px;margin:0 0 5px}header p{margin:0;font-size:13px;opacity:.9}
+main{max-width:760px;margin:auto;padding:14px}
+.panel{background:white;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 2px 10px #15294b12}
+h2{font-size:17px;margin:0 0 12px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,button{font:inherit;border-radius:9px;padding:10px;border:1px solid #cbd5e1}
+input{min-width:0;flex:1}button{border:0;background:#1d4f91;color:white;font-weight:600;cursor:pointer}
+button.secondary{background:#e8eef7;color:#173b72}button.present{background:#168447}button.absent{background:#c52c35}
+button:disabled{opacity:.45}.employee{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #edf0f5}
+.employee:last-child{border:0}.empname{flex:1;min-width:90px;font-weight:600}.small{font-size:12px;color:#64748b}
+.status{font-size:12px;font-weight:700;min-width:65px;text-align:center}
+.status.p{color:#168447}.status.a{color:#c52c35}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#f4f7fb;padding:10px;border-radius:10px;text-align:center}.stat strong{display:block;font-size:22px}
+.note{font-size:12px;color:#64748b;line-height:1.5}.empty{color:#64748b;text-align:center;padding:15px}
+label{font-size:13px;color:#475569;display:block;margin:8px 0 4px}
+@media(max-width:420px){.employee{flex-wrap:wrap}.empname{flex-basis:45%}.employee button{padding:8px;font-size:13px}}
+</style>
+</head>
+<body>
+<header><h1>Contractor Attendance & Salary</h1><p>Manage up to 30 employees • Works offline</p></header>
+<main>
+<section class="panel">
+<h2>Add Employee</h2>
+<div class="row"><input id="newName" placeholder="Employee name"><input id="newWage" type="number" min="0" placeholder="Daily wage ₹" style="max-width:125px"><button id="addBtn">Add Employee</button></div>
+<p class="note">Enter each employee’s daily wage. You can edit the name and wage later.</p>
+</section>
+<section class="panel">
+<h2>Daily Attendance</h2>
+<label for="day">Select date</label><input id="day" type="date">
+<div class="row" style="margin-top:10px"><button class="secondary" id="todayBtn">Today</button><button class="secondary" id="allP">Mark All Present</button><button class="secondary" id="allA">Mark All Absent</button></div>
+<div class="stats" style="margin-top:12px">
+<div class="stat"><strong id="presentCount">0</strong><span class="small">PRESENT</span></div>
+<div class="stat"><strong id="absentCount">0</strong><span class="small">ABSENT</span></div>
+<div class="stat"><strong id="totalCount">0</strong><span class="small">TOTAL</span></div>
+</div>
+<div id="attendanceList" style="margin-top:8px"></div>
+</section>
+<section class="panel">
+<h2>Weekly Salary (Wednesday – Tuesday)</h2>
+<label for="weekDate">Choose any date in the week</label><input id="weekDate" type="date">
+<div id="weekRange" class="small" style="margin:8px 0"></div>
+<div id="salaryList"></div>
+<p class="note">Weekly salary = Present days × Daily wage. Enter the amount paid to see the remaining balance.</p>
+</section>
+<section class="panel">
+<h2>Data Backup</h2>
+<div class="row"><button id="exportBtn">Download Backup</button><button class="secondary" id="importBtn">Restore Backup</button><input id="fileInput" type="file" accept="application/json" hidden></div>
+<p class="note">Download a backup before changing phones or clearing browser data.</p>
+</section>
+</main>
+<script>
+const KEY='contractor_attendance_kn_v1';
+let db={employees:[],attendance:{},paid:{}};
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const iso=d=>{let x=new Date(d);return new Date(x.getTime()-x.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const today=iso(new Date());
+$('day').value=today;$('weekDate').value=today;
+function dateKey(){return $('day').value||today}
+function getStatus(id,date){return db.attendance[date]?.[id]||''}
+function setStatus(id,status){let d=dateKey();db.attendance[d]??={};if(status)db.attendance[d][id]=status;else delete db.attendance[d][id];save();render()}
+function renderAttendance(){
+ const d=dateKey(),list=$('attendanceList');list.innerHTML='';
+ let p=0,a=0;
+ db.employees.forEach(e=>{let s=getStatus(e.id,d);if(s==='P')p++;if(s==='A')a++;
+  let div=document.createElement('div');div.className='employee';
+  let name=document.createElement('span');name.className='empname';name.textContent=e.name;
+  let wage=document.createElement('span');wage.className='small';wage.textContent='Daily: ₹'+(Number(e.wage)||0);
+  let weekStart=startOfWeek($('weekDate').value||today);
+  let earned=0,weekPresent=0;
+  for(let i=0;i<7;i++){let wd=new Date(weekStart);wd.setDate(weekStart.getDate()+i);let wk=iso(wd);if(db.attendance[wk]?.[e.id]==='P'){earned+=Number(e.wage)||0;weekPresent++;}}
+  let total=document.createElement('span');total.className='small';total.style.fontWeight='700';total.textContent='Week total: ₹'+earned;
+  let status=document.createElement('span');status.className='status '+(s==='P'?'p':s==='A'?'a':'');status.textContent=s==='P'?'PRESENT':s==='A'?'ABSENT':'NOT SET';
+  let pb=document.createElement('button');pb.className='present';pb.textContent='PRESENT';pb.onclick=()=>setStatus(e.id,'P');
+  let ab=document.createElement('button');ab.className='absent';ab.textContent='ABSENT';ab.onclick=()=>setStatus(e.id,'A');
+  let eb=document.createElement('button');eb.className='secondary';eb.textContent='Edit';eb.onclick=()=>editEmployee(e.id);
+  div.append(name,wage,total,status,pb,ab,eb);list.append(div);
+ });
+ if(!db.employees.length)list.innerHTML='<div class="empty">Add your first employee above.</div>';
+ $('presentCount').textContent=p;$('absentCount').textContent=a;$('totalCount').textContent=db.employees.length;
+}
+function editEmployee(id){let e=db.employees.find(x=>x.id===id);if(!e)return;let n=prompt('Employee name',e.name);if(n===null)return;let w=prompt('Daily wage ₹',e.wage);if(w===null)return;if(n.trim())e.name=n.trim();e.wage=Math.max(0,Number(w)||0);save();render()}
+function startOfWeek(value){let d=new Date(value+'T12:00:00');let day=d.getDay();let diff=(day-3+7)%7;d.setDate(d.getDate()-diff);return d}
+function renderSalary(){
+ let chosen=$('weekDate').value||today,start=startOfWeek(chosen),dates=[];
+ for(let i=0;i<7;i++){let d=new Date(start);d.setDate(start.getDate()+i);dates.push(iso(d))}
+ let end=new Date(start);end.setDate(start.getDate()+6);
+ $('weekRange').textContent=dates[0]+' ರಿಂದ '+dates[6]+' (ಬುಧವಾರದಿಂದ ಮಂಗಳವಾರ)';
+ let list=$('salaryList');list.innerHTML='';
+ if(!db.employees.length){list.innerHTML='<div class="empty">No employees added yet.</div>';return}
+ db.employees.forEach(e=>{
+  let days=dates.filter(d=>db.attendance[d]?.[e.id]==='P').length;
+  let due=days*(Number(e.wage)||0),key=dates[0]+'_'+e.id,paid=Number(db.paid[key]||0),balance=Math.max(0,due-paid);
+  let div=document.createElement('div');div.className='employee';div.style.display='block';
+  let top=document.createElement('div');top.className='row';
+  let nm=document.createElement('strong');nm.style.flex='1';nm.textContent=e.name+' • Daily wage ₹'+(Number(e.wage)||0);
+  let amount=document.createElement('span');amount.textContent='Earned ₹'+due+' • Balance ₹'+balance;
+  top.append(nm,amount);div.append(top);
+  let detail=document.createElement('div');detail.className='small';detail.style.margin='5px 0';detail.textContent=days+' present days × ₹'+e.wage+' = ₹'+due+' | Paid: ₹'+paid;div.append(detail);
+  let row=document.createElement('div');row.className='row';
+  let inp=document.createElement('input');inp.type='number';inp.min='0';inp.placeholder='Amount paid ₹';inp.value=paid;inp.style.maxWidth='150px';
+  let btn=document.createElement('button');btn.textContent='Save Payment';btn.onclick=()=>{db.paid[key]=Math.max(0,Number(inp.value)||0);save();renderSalary()};
+  row.append(inp,btn);div.append(row);list.append(div);
+ });
+}
+function render(){renderAttendance();renderSalary()}
+$('addBtn').onclick=()=>{let name=$('newName').value.trim(),wage=Number($('newWage').value);if(!name){alert('Enter employee name');return}if(db.employees.length>=30){alert('Maximum 30 employees allowed');return}db.employees.push({id:String(Date.now())+Math.random().toString(16).slice(2),name,wage:Math.max(0,wage||0)});$('newName').value='';$('newWage').value='';save();render()};
+$('day').onchange=renderAttendance;$('weekDate').onchange=render;
+$('todayBtn').onclick=()=>{$('day').value=today;renderAttendance()};
+$('allP').onclick=()=>{if(!confirm('Mark all employees PRESENT?'))return;db.attendance[dateKey()]??={};db.employees.forEach(e=>db.attendance[dateKey()][e.id]='P');save();render()};
+$('allA').onclick=()=>{if(!confirm('Mark all employees ABSENT?'))return;db.attendance[dateKey()]??={};db.employees.forEach(e=>db.attendance[dateKey()][e.id]='A');save();render()};
+$('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='contractor-attendance-backup.json';a.click();URL.revokeObjectURL(a.href)};
+$('importBtn').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=async ev=>{let f=ev.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(!Array.isArray(x.employees)||!x.attendance)throw Error();if(!confirm('Replace current data with this backup?'))return;db=x;save();render();alert('Backup restored successfully')}catch(e){alert('Please select a valid backup file')}};
+render();
+</script>
+<script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(console.error)); }</script></body></html>
